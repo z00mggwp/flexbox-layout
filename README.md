@@ -57,7 +57,7 @@ and replace the old dependency in the `build.gradle` of your app:
 ```diff
  dependencies {
 -    implementation 'com.google.android.flexbox:flexbox:3.0.0'
-+    implementation 'com.github.z00mggwp.flexbox-layout:flexbox:v3.1.0'
++    implementation 'com.github.z00mggwp:flexbox-layout:v3.1.0'
  }
 ```
 
