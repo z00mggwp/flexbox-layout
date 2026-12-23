@@ -285,6 +285,13 @@ interface FlexContainer {
     void setMaxLine(int maxLine);
 
     /**
+     * @return the largest number of flex items in one flex line, or {@link #NOT_SET}
+     */
+    default int getMaxItemsPerLine() {
+        return NOT_SET;
+    }
+
+    /**
      * @return the list of the flex lines including dummy flex lines (flex line that doesn't have
      * any flex items in it but used for the alignment along the cross axis), which aren't included
      * in the {@link FlexContainer#getFlexLines()}.

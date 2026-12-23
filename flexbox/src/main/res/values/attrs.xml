@@ -89,6 +89,14 @@ limitations under the License.
         -->
         <attr name="maxLine" format="integer" />
 
+        <!-- The largest number of items in one line -->
+        <attr name="maxItemsPerLine" format="integer" />
+
+        <!-- The space between the items, like "gap", "row-gap" and "column-gap" in CSS -->
+        <attr name="flexGap" format="dimension" />
+        <attr name="flexRowGap" format="dimension" />
+        <attr name="flexColumnGap" format="dimension" />
+
     </declare-styleable>
 
     <declare-styleable name="FlexboxLayout_Layout">

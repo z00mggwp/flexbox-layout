@@ -122,6 +122,17 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
     private int mMaxLine = NOT_SET;
 
     /**
+     * The largest number of items in a flex line
+     */
+    private int mMaxItemsPerLine = NOT_SET;
+
+    /**
+     * The space between rows and between columns
+     */
+    private int mRowGap;
+    private int mColumnGap;
+
+    /**
      * The int definition to be used as the arguments for the {@link #setShowDivider(int)},
      * {@link #setShowDividerHorizontal(int)} or {@link #setShowDividerVertical(int)}.
      * One or more of the values (such as
@@ -226,6 +237,12 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
         mAlignItems = a.getInt(R.styleable.FlexboxLayout_alignItems, AlignItems.FLEX_START);
         mAlignContent = a.getInt(R.styleable.FlexboxLayout_alignContent, AlignContent.FLEX_START);
         mMaxLine = a.getInt(R.styleable.FlexboxLayout_maxLine, NOT_SET);
+        mMaxItemsPerLine = a.getInt(R.styleable.FlexboxLayout_maxItemsPerLine, NOT_SET);
+        int gap = a.getDimensionPixelSize(R.styleable.FlexboxLayout_flexGap, 0);
+        mRowGap = Math.max(0,
+                a.getDimensionPixelSize(R.styleable.FlexboxLayout_flexRowGap, gap));
+        mColumnGap = Math.max(0,
+                a.getDimensionPixelSize(R.styleable.FlexboxLayout_flexColumnGap, gap));
         Drawable drawable = a.getDrawable(R.styleable.FlexboxLayout_dividerDrawable);
         if (drawable != null) {
             setDividerDrawableHorizontal(drawable);
@@ -455,6 +472,9 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
                 throw new IllegalArgumentException("Invalid flex direction: " + flexDirection);
         }
 
+        calculatedMaxWidth = Math.max(calculatedMaxWidth, getSuggestedMinimumWidth());
+        calculatedMaxHeight = Math.max(calculatedMaxHeight, getSuggestedMinimumHeight());
+
         int widthSizeAndState;
         switch (widthMode) {
             case MeasureSpec.EXACTLY:
@@ -534,13 +554,7 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
             FlexLine flexLine = mFlexLines.get(i);
 
             // Judge if the beginning or middle dividers are required
-            if (hasDividerBeforeFlexLine(i)) {
-                if (isMainAxisDirectionHorizontal()) {
-                    sum += mDividerHorizontalHeight;
-                } else {
-                    sum += mDividerVerticalWidth;
-                }
-            }
+            sum += getSpaceBeforeFlexLine(i);
 
             // Judge if the end divider is required
             if (hasEndDividerAfterFlexLine(i)) {
@@ -631,10 +645,9 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
         float childRight;
         for (int i = 0, size = mFlexLines.size(); i < size; i++) {
             FlexLine flexLine = mFlexLines.get(i);
-            if (hasDividerBeforeFlexLine(i)) {
-                childBottom -= mDividerHorizontalHeight;
-                childTop += mDividerHorizontalHeight;
-            }
+            int spaceBeforeLine = getSpaceBeforeFlexLine(i);
+            childBottom -= spaceBeforeLine;
+            childTop += spaceBeforeLine;
             float spaceBetweenItem = 0f;
             switch (mJustifyContent) {
                 case JustifyContent.FLEX_START:
@@ -696,9 +709,10 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
                 int endDividerLength = 0;
                 if (hasDividerBeforeChildAtAlongMainAxis(index, j)) {
                     beforeDividerLength = mDividerVerticalWidth;
-                    childLeft += beforeDividerLength;
-                    childRight -= beforeDividerLength;
                 }
+                int spaceBefore = getSpaceBeforeChild(index, j);
+                childLeft += spaceBefore;
+                childRight -= spaceBefore;
                 if (j == flexLine.mItemCount - 1 && (mShowDividerVertical & SHOW_DIVIDER_END) > 0) {
                     endDividerLength = mDividerVerticalWidth;
                 }
@@ -788,10 +802,9 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
 
         for (int i = 0, size = mFlexLines.size(); i < size; i++) {
             FlexLine flexLine = mFlexLines.get(i);
-            if (hasDividerBeforeFlexLine(i)) {
-                childLeft += mDividerVerticalWidth;
-                childRight -= mDividerVerticalWidth;
-            }
+            int spaceBeforeLine = getSpaceBeforeFlexLine(i);
+            childLeft += spaceBeforeLine;
+            childRight -= spaceBeforeLine;
             float spaceBetweenItem = 0f;
             switch (mJustifyContent) {
                 case JustifyContent.FLEX_START:
@@ -853,9 +866,10 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
                 int endDividerLength = 0;
                 if (hasDividerBeforeChildAtAlongMainAxis(index, j)) {
                     beforeDividerLength = mDividerHorizontalHeight;
-                    childTop += beforeDividerLength;
-                    childBottom -= beforeDividerLength;
                 }
+                int spaceBefore = getSpaceBeforeChild(index, j);
+                childTop += spaceBefore;
+                childBottom -= spaceBefore;
                 if (j == flexLine.mItemCount - 1
                         && (mShowDividerHorizontal & SHOW_DIVIDER_END) > 0) {
                     endDividerLength = mDividerHorizontalHeight;
@@ -1226,6 +1240,88 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
         }
     }
 
+    @Override
+    public int getMaxItemsPerLine() {
+        return mMaxItemsPerLine;
+    }
+
+    /**
+     * Starts a new flex line after this number of items, even when more of them would fit. Items
+     * that are {@link View#GONE} do not count. It has no effect with {@link FlexWrap#NOWRAP}, and
+     * in the last line that {@link #setMaxLine(int)} allows.
+     *
+     * @param maxItemsPerLine the largest number of items, or {@link #NOT_SET}
+     */
+    public void setMaxItemsPerLine(int maxItemsPerLine) {
+        if (mMaxItemsPerLine != maxItemsPerLine) {
+            mMaxItemsPerLine = maxItemsPerLine;
+            requestLayout();
+        }
+    }
+
+    /**
+     * Sets the space between the items, like "gap" in CSS. There is no space before the first and
+     * after the last item. Where there is a divider, both are added.
+     *
+     * @param rowGap    the space between rows, in pixels
+     * @param columnGap the space between columns, in pixels
+     */
+    public void setGap(int rowGap, int columnGap) {
+        if (rowGap < 0 || columnGap < 0) {
+            throw new IllegalArgumentException("A gap cannot be negative");
+        }
+        if (mRowGap != rowGap || mColumnGap != columnGap) {
+            mRowGap = rowGap;
+            mColumnGap = columnGap;
+            requestLayout();
+        }
+    }
+
+    /**
+     * @return the space between rows in pixels
+     */
+    public int getRowGap() {
+        return mRowGap;
+    }
+
+    /**
+     * @return the space between columns in pixels
+     */
+    public int getColumnGap() {
+        return mColumnGap;
+    }
+
+    /**
+     * @return the length of the divider and the gap before an item along the main axis
+     */
+    private int getSpaceBeforeChild(int index, int indexInFlexLine) {
+        boolean horizontal = isMainAxisDirectionHorizontal();
+        int space = 0;
+        if (hasDividerBeforeChildAtAlongMainAxis(index, indexInFlexLine)) {
+            space += horizontal ? mDividerVerticalWidth : mDividerHorizontalHeight;
+        }
+        if (!allViewsAreGoneBefore(index, indexInFlexLine)) {
+            space += horizontal ? mColumnGap : mRowGap;
+        }
+        return space;
+    }
+
+    /**
+     * @return the length of the divider and the gap before a flex line along the cross axis
+     */
+    private int getSpaceBeforeFlexLine(int flexLineIndex) {
+        boolean horizontal = isMainAxisDirectionHorizontal();
+        int space = 0;
+        if (hasDividerBeforeFlexLine(flexLineIndex)) {
+            space += horizontal ? mDividerHorizontalHeight : mDividerVerticalWidth;
+        }
+        if (mFlexLines.get(flexLineIndex).getItemCountNotGone() > 0
+                && !allFlexLinesAreDummyBefore(flexLineIndex)) {
+            space += horizontal ? mRowGap : mColumnGap;
+        }
+        return space;
+    }
+
     /**
      * @return the flex lines composing this flex container. This method returns a copy of the
      * original list excluding a dummy flex line (flex line that doesn't have any flex items in it
@@ -1246,18 +1342,12 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
 
     @Override
     public int getDecorationLengthMainAxis(View view, int index, int indexInFlexLine) {
-        int decorationLength = 0;
+        int decorationLength = getSpaceBeforeChild(index, indexInFlexLine);
         if (isMainAxisDirectionHorizontal()) {
-            if (hasDividerBeforeChildAtAlongMainAxis(index, indexInFlexLine)) {
-                decorationLength += mDividerVerticalWidth;
-            }
             if ((mShowDividerVertical & SHOW_DIVIDER_END) > 0) {
                 decorationLength += mDividerVerticalWidth;
             }
         } else {
-            if (hasDividerBeforeChildAtAlongMainAxis(index, indexInFlexLine)) {
-                decorationLength += mDividerHorizontalHeight;
-            }
             if ((mShowDividerHorizontal & SHOW_DIVIDER_END) > 0) {
                 decorationLength += mDividerHorizontalHeight;
             }
@@ -1302,15 +1392,9 @@ public class FlexboxLayout extends ViewGroup implements FlexContainer {
     @Override
     public void onNewFlexItemAdded(View view, int index, int indexInFlexLine, FlexLine flexLine) {
         // Check if the beginning or middle divider is required for the flex item
-        if (hasDividerBeforeChildAtAlongMainAxis(index, indexInFlexLine)) {
-            if (isMainAxisDirectionHorizontal()) {
-                flexLine.mMainSize += mDividerVerticalWidth;
-                flexLine.mDividerLengthInMainSize += mDividerVerticalWidth;
-            } else {
-                flexLine.mMainSize += mDividerHorizontalHeight;
-                flexLine.mDividerLengthInMainSize += mDividerHorizontalHeight;
-            }
-        }
+        int spaceBefore = getSpaceBeforeChild(index, indexInFlexLine);
+        flexLine.mMainSize += spaceBefore;
+        flexLine.mDividerLengthInMainSize += spaceBefore;
     }
 
     @Override

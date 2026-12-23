@@ -417,8 +417,6 @@ class FlexboxHelper {
         // The amount of cross size calculated in this method call.
         int sumCrossSize = 0;
 
-        // The index of the view in the flex line.
-        int indexInFlexLine = 0;
 
         FlexLine flexLine = new FlexLine();
         flexLine.mFirstIndex = fromIndex;
@@ -436,6 +434,10 @@ class FlexboxHelper {
             } else if (child.getVisibility() == View.GONE) {
                 flexLine.mGoneItemCount++;
                 flexLine.mItemCount++;
+                if (mIndexToFlexLine != null) {
+                    // A view that is gone belongs to a line too. RecyclerView may ask for it.
+                    mIndexToFlexLine[i] = flexLines.size();
+                }
                 if (isLastFlexItem(i, childCount, flexLine)) {
                     addFlexLine(flexLines, flexLine, i, sumCrossSize);
                 }
@@ -507,7 +509,7 @@ class FlexboxHelper {
                     getViewMeasuredSizeMain(child, isMainHorizontal)
                             + getFlexItemMarginStartMain(flexItem, isMainHorizontal) +
                             getFlexItemMarginEndMain(flexItem, isMainHorizontal),
-                    flexItem, i, indexInFlexLine, flexLines.size())) {
+                    flexItem, i, flexLine, flexLines.size())) {
                 if (flexLine.getItemCountNotGone() > 0) {
                     addFlexLine(flexLines, flexLine, i > 0 ? i - 1 : 0, sumCrossSize);
                     sumCrossSize += flexLine.mCrossSize;
@@ -555,11 +557,9 @@ class FlexboxHelper {
                 flexLine.mItemCount = 1;
                 flexLine.mMainSize = mainPaddingStart + mainPaddingEnd;
                 flexLine.mFirstIndex = i;
-                indexInFlexLine = 0;
                 largestSizeInCross = Integer.MIN_VALUE;
             } else {
                 flexLine.mItemCount++;
-                indexInFlexLine++;
             }
             flexLine.mAnyItemsHaveFlexGrow |= flexItem.getFlexGrow() != FLEX_GROW_DEFAULT;
             flexLine.mAnyItemsHaveFlexShrink |= flexItem.getFlexShrink() != FLEX_SHRINK_NOT_SET;
@@ -573,7 +573,7 @@ class FlexboxHelper {
             flexLine.mTotalFlexGrow += flexItem.getFlexGrow();
             flexLine.mTotalFlexShrink += flexItem.getFlexShrink();
 
-            mFlexContainer.onNewFlexItemAdded(child, i, indexInFlexLine, flexLine);
+            mFlexContainer.onNewFlexItemAdded(child, i, flexLine.mItemCount - 1, flexLine);
 
             largestSizeInCross = Math.max(largestSizeInCross,
                     getViewMeasuredSizeCross(child, isMainHorizontal) +
@@ -858,22 +858,19 @@ class FlexboxHelper {
      * @param flexItem      the LayoutParams for the view being determined whether a new flex line
      *                      is needed
      * @param index         the index of the view being added within the entire flex container
-     * @param indexInFlexLine the index of the view being added within the current flex line
+     * @param flexLine      the current flex line, which does not have the view yet
      * @param flexLinesSize the number of the existing flexlines size
      * @return {@code true} if a wrap is required, {@code false} otherwise
      * @see FlexContainer#getFlexWrap()
      * @see FlexContainer#setFlexWrap(int)
      */
     private boolean isWrapRequired(View view, int mode, int maxSize, int currentLength,
-            int childLength, FlexItem flexItem, int index, int indexInFlexLine, int flexLinesSize) {
+            int childLength, FlexItem flexItem, int index, FlexLine flexLine, int flexLinesSize) {
         if (mFlexContainer.getFlexWrap() == FlexWrap.NOWRAP) {
             return false;
         }
         if (flexItem.isWrapBefore()) {
             return true;
-        }
-        if (mode == View.MeasureSpec.UNSPECIFIED) {
-            return false;
         }
         int maxLine = mFlexContainer.getMaxLine();
         // Judge the condition by adding 1 to the current flexLinesSize because the flex line
@@ -881,8 +878,15 @@ class FlexboxHelper {
         if (maxLine != NOT_SET && maxLine <= flexLinesSize + 1) {
             return false;
         }
+        int maxItemsPerLine = mFlexContainer.getMaxItemsPerLine();
+        if (maxItemsPerLine > 0 && flexLine.getItemCountNotGone() >= maxItemsPerLine) {
+            return true;
+        }
+        if (mode == View.MeasureSpec.UNSPECIFIED) {
+            return false;
+        }
         int decorationLength =
-                mFlexContainer.getDecorationLengthMainAxis(view, index, indexInFlexLine);
+                mFlexContainer.getDecorationLengthMainAxis(view, index, flexLine.mItemCount);
         if (decorationLength > 0) {
             childLength += decorationLength;
         }
@@ -999,7 +1003,7 @@ class FlexboxHelper {
 
         int flexLineIndex = 0;
         if (mIndexToFlexLine != null) {
-            flexLineIndex = mIndexToFlexLine[fromIndex];
+            flexLineIndex = Math.max(0, mIndexToFlexLine[fromIndex]);
         }
         List<FlexLine> flexLines = mFlexContainer.getFlexLinesInternal();
         for (int i = flexLineIndex, size = flexLines.size(); i < size; i++) {
@@ -1277,6 +1281,10 @@ class FlexboxHelper {
                         rawCalculatedWidth += accumulatedRoundError;
                         accumulatedRoundError = 0;
                     }
+                    if (rawCalculatedWidth < 0) {
+                        // An item cannot be smaller than nothing
+                        rawCalculatedWidth = 0;
+                    }
                     int newWidth = Math.round(rawCalculatedWidth);
                     if (newWidth < flexItem.getMinWidth()) {
                         // This means the child doesn't have enough space to distribute the negative
@@ -1341,6 +1349,10 @@ class FlexboxHelper {
                     if (i == flexLine.mItemCount - 1) {
                         rawCalculatedHeight += accumulatedRoundError;
                         accumulatedRoundError = 0;
+                    }
+                    if (rawCalculatedHeight < 0) {
+                        // An item cannot be smaller than nothing
+                        rawCalculatedHeight = 0;
                     }
                     int newHeight = Math.round(rawCalculatedHeight);
                     if (newHeight < flexItem.getMinHeight()) {
@@ -1622,7 +1634,7 @@ class FlexboxHelper {
         if (mFlexContainer.getAlignItems() == AlignItems.STRETCH) {
             int flexLineIndex = 0;
             if (mIndexToFlexLine != null) {
-                flexLineIndex = mIndexToFlexLine[fromIndex];
+                flexLineIndex = Math.max(0, mIndexToFlexLine[fromIndex]);
             }
             List<FlexLine> flexLines = mFlexContainer.getFlexLinesInternal();
             for (int i = flexLineIndex, size = flexLines.size(); i < size; i++) {

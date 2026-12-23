@@ -93,6 +93,11 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
     private int mMaxLine = NOT_SET;
 
     /**
+     * The largest number of items in a flex line
+     */
+    private int mMaxItemsPerLine = NOT_SET;
+
+    /**
      * True if the layout direction is right to left, false otherwise.
      */
     private boolean mIsRtl;
@@ -374,6 +379,28 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
     }
 
     @Override
+    public int getMaxItemsPerLine() {
+        return mMaxItemsPerLine;
+    }
+
+    /**
+     * Starts a new flex line after this number of items, even when more of them would fit. Items
+     * that are {@link View#GONE} do not count. It has no effect with {@link FlexWrap#NOWRAP}, and
+     * in the last line that {@link #setMaxLine(int)} allows.
+     *
+     * @param maxItemsPerLine the largest number of items, or {@link #NOT_SET}
+     */
+    public void setMaxItemsPerLine(int maxItemsPerLine) {
+        if (mMaxItemsPerLine != maxItemsPerLine) {
+            mMaxItemsPerLine = maxItemsPerLine;
+            // The lines are calculated again, also those before the visible ones
+            removeAllViews();
+            clearFlexLines();
+            requestLayout();
+        }
+    }
+
+    @Override
     @NonNull
     public List<FlexLine> getFlexLines() {
         List<FlexLine> result = new ArrayList<>(mFlexLines.size());
@@ -562,6 +589,19 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
     @Override
     public RecyclerView.LayoutParams generateLayoutParams(Context c, AttributeSet attrs) {
         return new LayoutParams(c, attrs);
+    }
+
+    @Override
+    public RecyclerView.LayoutParams generateLayoutParams(ViewGroup.LayoutParams lp) {
+        // For views that were made for another layout manager
+        if (lp instanceof LayoutParams) {
+            return new LayoutParams((LayoutParams) lp);
+        } else if (lp instanceof RecyclerView.LayoutParams) {
+            return new LayoutParams((RecyclerView.LayoutParams) lp);
+        } else if (lp instanceof ViewGroup.MarginLayoutParams) {
+            return new LayoutParams((ViewGroup.MarginLayoutParams) lp);
+        }
+        return new LayoutParams(lp);
     }
 
     @Override
@@ -1192,7 +1232,7 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             return null;
         }
         int firstFoundPosition = getPosition(firstFound);
-        int firstFoundLinePosition = mFlexboxHelper.mIndexToFlexLine[firstFoundPosition];
+        int firstFoundLinePosition = findLineIndex(firstFoundPosition);
         if (firstFoundLinePosition == NO_POSITION) {
             return null;
         }
@@ -1215,7 +1255,10 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             return null;
         }
         int lastFoundPosition = getPosition(lastFound);
-        int lastFoundLinePosition = mFlexboxHelper.mIndexToFlexLine[lastFoundPosition];
+        int lastFoundLinePosition = findLineIndex(lastFoundPosition);
+        if (lastFoundLinePosition == NO_POSITION) {
+            return null;
+        }
         FlexLine lastFoundLine = mFlexLines.get(lastFoundLinePosition);
         return findLastReferenceViewInLine(lastFound, lastFoundLine);
     }
@@ -1343,7 +1386,7 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         if (firstView == null) {
             return;
         }
-        int currentLineIndex = mFlexboxHelper.mIndexToFlexLine[getPosition(firstView)];
+        int currentLineIndex = findLineIndex(getPosition(firstView));
         if (currentLineIndex == NO_POSITION) {
             return;
         }
@@ -1398,7 +1441,7 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         if (lastView == null) {
             return;
         }
-        int currentLineIndex = mFlexboxHelper.mIndexToFlexLine[getPosition(lastView)];
+        int currentLineIndex = findLineIndex(getPosition(lastView));
         if (currentLineIndex == NO_POSITION) {
             return;
         }
@@ -1662,7 +1705,7 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             }
 
             childTop += (lp.topMargin + getTopDecorationHeight(view));
-            childBottom -= (lp.rightMargin + getBottomDecorationHeight(view));
+            childBottom -= (lp.bottomMargin + getBottomDecorationHeight(view));
 
             if (layoutState.mLayoutDirection == LayoutState.LAYOUT_END) {
                 calculateItemDecorationsForChild(view, TEMP_RECT);
@@ -1699,9 +1742,9 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
                             Math.round(childTop) + view.getMeasuredHeight());
                 }
             }
-            childTop += (view.getMeasuredHeight() + lp.topMargin + getBottomDecorationHeight(view)
+            childTop += (view.getMeasuredHeight() + lp.bottomMargin + getBottomDecorationHeight(view)
                     + spaceBetweenItem);
-            childBottom -= (view.getMeasuredHeight() + lp.bottomMargin +
+            childBottom -= (view.getMeasuredHeight() + lp.topMargin +
                     getTopDecorationHeight(view) + spaceBetweenItem);
         }
         layoutState.mFlexLinePosition += mLayoutState.mLayoutDirection;
@@ -1776,7 +1819,8 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             mLayoutState.mInfinite = false;
         }
         if (!isMainAxisDirectionHorizontal() && mIsRtl) {
-            mLayoutState.mAvailable = mParent.getWidth() - anchorInfo.mCoordinate
+            mLayoutState.mAvailable = (mParent != null ? mParent.getWidth() : getWidth())
+                    - anchorInfo.mCoordinate
                     - mOrientationHelper.getStartAfterPadding();
         } else {
             mLayoutState.mAvailable = anchorInfo.mCoordinate - mOrientationHelper
@@ -1901,7 +1945,8 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
     @Override
     public void onAttachedToWindow(RecyclerView recyclerView) {
         super.onAttachedToWindow(recyclerView);
-        mParent = (View) recyclerView.getParent();
+        mParent = recyclerView.getParent() instanceof View
+                ? (View) recyclerView.getParent() : null;
     }
 
     @Override
@@ -2021,7 +2066,11 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         }
         ensureOrientationHelper();
         boolean isMainAxisHorizontal = isMainAxisDirectionHorizontal();
-        int parentLength = isMainAxisHorizontal ? mParent.getWidth() : mParent.getHeight();
+        // Without a parent, there is nothing that shows only a part of this view
+        View parent = mParent;
+        int parentLength = parent == null
+                ? (isMainAxisHorizontal ? getWidth() : getHeight())
+                : (isMainAxisHorizontal ? parent.getWidth() : parent.getHeight());
         int mainAxisLength = isMainAxisHorizontal ? getWidth() : getHeight();
 
         boolean layoutRtl = getLayoutDirection() == ViewCompat.LAYOUT_DIRECTION_RTL;
@@ -2073,12 +2122,13 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             }
             mLayoutState.mOffset = mOrientationHelper.getDecoratedEnd(lastVisible);
             int lastVisiblePosition = getPosition(lastVisible);
-            int lastVisibleLinePosition = mFlexboxHelper.mIndexToFlexLine[lastVisiblePosition];
-            FlexLine lastVisibleLine = mFlexLines.get(lastVisibleLinePosition);
+            int lastVisibleLinePosition = findLineIndex(lastVisiblePosition);
 
             // The reference view which has the maximum end (or minimum if the layout is RTL and
             // the main axis direction is horizontal) coordinate in  the last visible flex line.
-            View referenceView = findLastReferenceViewInLine(lastVisible, lastVisibleLine);
+            View referenceView = lastVisibleLinePosition == NO_POSITION ? lastVisible
+                    : findLastReferenceViewInLine(lastVisible,
+                            mFlexLines.get(lastVisibleLinePosition));
             mLayoutState.mItemDirection = LayoutState.ITEM_DIRECTION_TAIL;
             mLayoutState.mPosition = lastVisiblePosition + mLayoutState.mItemDirection;
             if (mFlexboxHelper.mIndexToFlexLine.length <= mLayoutState.mPosition) {
@@ -2129,15 +2179,16 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             }
             mLayoutState.mOffset = mOrientationHelper.getDecoratedStart(firstVisible);
             int firstVisiblePosition = getPosition(firstVisible);
-            int firstVisibleLinePosition = mFlexboxHelper.mIndexToFlexLine[firstVisiblePosition];
-            FlexLine firstVisibleLine = mFlexLines.get(firstVisibleLinePosition);
+            int firstVisibleLinePosition = findLineIndex(firstVisiblePosition);
 
             // The reference view which has the minimum start (or maximum if the layout is RTL and
             // the main axis direction is horizontal) coordinate in the first visible flex line
-            View referenceView = findFirstReferenceViewInLine(firstVisible, firstVisibleLine);
+            View referenceView = firstVisibleLinePosition == NO_POSITION ? firstVisible
+                    : findFirstReferenceViewInLine(firstVisible,
+                            mFlexLines.get(firstVisibleLinePosition));
 
             mLayoutState.mItemDirection = LayoutState.ITEM_DIRECTION_TAIL;
-            int flexLinePosition = mFlexboxHelper.mIndexToFlexLine[firstVisiblePosition];
+            int flexLinePosition = firstVisibleLinePosition;
             if (flexLinePosition == NO_POSITION) {
                 flexLinePosition = 0;
             }
@@ -2299,11 +2350,11 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         int maxPosition = getPosition(lastReferenceView);
         int laidOutArea = Math.abs(mOrientationHelper.getDecoratedEnd(lastReferenceView) -
                 mOrientationHelper.getDecoratedStart(firstReferenceView));
-        int firstLinePosition = mFlexboxHelper.mIndexToFlexLine[minPosition];
+        int firstLinePosition = findLineIndex(minPosition);
         if (firstLinePosition == 0 || firstLinePosition == NO_POSITION) {
             return 0;
         }
-        int lastLinePosition = mFlexboxHelper.mIndexToFlexLine[maxPosition];
+        int lastLinePosition = findLineIndex(maxPosition);
         int lineRange = lastLinePosition - firstLinePosition + 1;
         float averageSizePerLine = (float) laidOutArea / lineRange;
         // The number of lines before the first line is equal to the value of firstLinePosition
@@ -2553,6 +2604,22 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             }
         }
         return null;
+    }
+
+    /**
+     * The adapter can have changed since the flex lines were calculated, for example when something
+     * asks for the scroll position before the next layout pass. Then a view has no position, or one
+     * that belongs to no line.
+     *
+     * @return the index in {@link #mFlexLines}, or {@link RecyclerView#NO_POSITION}
+     */
+    private int findLineIndex(int position) {
+        int[] indexToFlexLine = mFlexboxHelper.mIndexToFlexLine;
+        if (indexToFlexLine == null || position < 0 || position >= indexToFlexLine.length) {
+            return NO_POSITION;
+        }
+        int line = indexToFlexLine[position];
+        return line < mFlexLines.size() ? line : NO_POSITION;
     }
 
     /**
