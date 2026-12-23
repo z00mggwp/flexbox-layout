@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main], tags: ["v*"] }
+  push: { branches: [main, repro], tags: ["v*"] }
   pull_request:
 permissions: { contents: read }
 jobs:
@@ -47,6 +47,6 @@ jobs:
                   n += 1
                   for x in c.findall('failure'):
                       bad += 1
-                      print('RESULT failed', c.get('name'), '|', ' '.join((x.text or '').split())[:230])
+                      print('RESULT failed', c.get('name'), '|', ' '.join((x.text or '').split())[:900])
           print('RESULT', n, 'tests,', bad, 'failed')
           P
