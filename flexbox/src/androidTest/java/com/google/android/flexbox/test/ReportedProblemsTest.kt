@@ -79,6 +79,9 @@ class ReportedProblemsTest {
                 what(activityRule.activity)
             } catch (e: Throwable) {
                 problem = e
+            } finally {
+                // Otherwise the next layout pass of the activity crashes the whole test run
+                activityRule.activity.setContentView(View(activityRule.activity))
             }
         }
         problem?.let { throw it }
