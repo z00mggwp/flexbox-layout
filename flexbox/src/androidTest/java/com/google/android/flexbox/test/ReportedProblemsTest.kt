@@ -34,6 +34,7 @@ import com.google.android.flexbox.FlexboxLayout
 import com.google.android.flexbox.FlexboxLayoutManager
 import com.google.android.flexbox.JustifyContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -222,6 +223,33 @@ class ReportedProblemsTest {
         return (0 until childCount).map { getChildAt(it) }.filter { it.visibility != View.GONE }.map { it.left to it.top }
     }
 
+    /** #379, #628: views that were only measured have to be given back */
+    @Test
+    fun viewsAreUsedAgain() = ui {
+        var made = 0
+        val recycler = RecyclerView(it)
+        recycler.layoutManager = FlexboxLayoutManager(it)
+        recycler.adapter = object : RecyclerView.Adapter<Items.Holder>() {
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Items.Holder(View(parent.context).apply {
+                made++
+                layoutParams = FlexboxLayoutManager.LayoutParams(100, 100)
+            })
+            override fun onBindViewHolder(holder: Items.Holder, position: Int) = Unit
+            override fun getItemCount() = 1000
+        }
+        recycler.settle()
+        repeat(100) { _ -> recycler.scrollBy(0, 90) }
+        repeat(50) { _ -> recycler.scrollBy(0, -90) }
+        // 9 to 12 are visible. The rest is what RecyclerView keeps
+        assertTrue("$made views for 12 places", made < 40)
+        val before = made
+        repeat(20) { _ ->
+            recycler.requestLayout()
+            recycler.settle()
+        }
+        assertTrue("${made - before} new views for the same picture", made - before < 5)
+    }
+
     /** #525: in every line but the first, the divider was not part of the decision to wrap */
     @Test
     fun dividersDoNotPushItemsOut() = ui {
@@ -243,9 +271,9 @@ class ReportedProblemsTest {
         assertEquals(listOf(0 to 0, 120 to 0, 0 to 107, 120 to 107, 0 to 214), row.places(320))
         assertEquals(314, row.measuredHeight)
         assertEquals("fits exactly", 3, row.places(340).count { p -> p.second == 0 })
-        row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        row.flexDirection = FlexDirection.ROW_REVERSE
         assertEquals(listOf(220 to 0, 100 to 0), row.places(320).take(2))
-        row.layoutDirection = View.LAYOUT_DIRECTION_LTR
+        row.flexDirection = FlexDirection.ROW
         row.justifyContent = JustifyContent.FLEX_END
         assertEquals(listOf(100 to 0, 220 to 0), row.places(320).take(2))
         row.alignContent = AlignContent.FLEX_END

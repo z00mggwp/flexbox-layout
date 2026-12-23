@@ -1281,12 +1281,10 @@ class FlexboxHelper {
                         rawCalculatedWidth += accumulatedRoundError;
                         accumulatedRoundError = 0;
                     }
-                    if (rawCalculatedWidth < 0) {
-                        // An item cannot be smaller than nothing
-                        rawCalculatedWidth = 0;
-                    }
                     int newWidth = Math.round(rawCalculatedWidth);
-                    if (newWidth < flexItem.getMinWidth()) {
+                    // Without a minimum size it is NOT_SET, which is negative
+                    int minWidth = Math.max(0, flexItem.getMinWidth());
+                    if (newWidth < minWidth) {
                         // This means the child doesn't have enough space to distribute the negative
                         // free space. To adjust the flex line length down to the maxMainSize,
                         // remaining
@@ -1294,7 +1292,7 @@ class FlexboxHelper {
                         // (children views). In that case, invoke this method again with the same
                         // fromIndex.
                         needsReshrink = true;
-                        newWidth = flexItem.getMinWidth();
+                        newWidth = minWidth;
                         mChildrenFrozen[index] = true;
                         flexLine.mTotalFlexShrink -= flexItem.getFlexShrink();
                     } else {
@@ -1350,15 +1348,13 @@ class FlexboxHelper {
                         rawCalculatedHeight += accumulatedRoundError;
                         accumulatedRoundError = 0;
                     }
-                    if (rawCalculatedHeight < 0) {
-                        // An item cannot be smaller than nothing
-                        rawCalculatedHeight = 0;
-                    }
                     int newHeight = Math.round(rawCalculatedHeight);
-                    if (newHeight < flexItem.getMinHeight()) {
+                    // Without a minimum size it is NOT_SET, which is negative
+                    int minHeight = Math.max(0, flexItem.getMinHeight());
+                    if (newHeight < minHeight) {
                         // Need to invoke this method again like the case flex direction is vertical
                         needsReshrink = true;
-                        newHeight = flexItem.getMinHeight();
+                        newHeight = minHeight;
                         mChildrenFrozen[index] = true;
                         flexLine.mTotalFlexShrink -= flexItem.getFlexShrink();
                     } else {

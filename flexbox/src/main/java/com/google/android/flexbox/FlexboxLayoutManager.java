@@ -484,7 +484,9 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         if (cachedView != null) {
             return cachedView;
         }
-        return mRecycler.getViewForPosition(index);
+        View view = mRecycler.getViewForPosition(index);
+        mViewCache.put(index, view);
+        return view;
     }
 
     /**
@@ -822,6 +824,38 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
                 fixLayoutEndGap(endOffset, recycler, state, false);
             }
         }
+        releaseUnusedViews(recycler, true);
+    }
+
+    /**
+     * To know how many lines are needed, more views are measured than are shown in the end. Those
+     * have to be given back. Otherwise they are lost for the {@link RecyclerView}, and when one of
+     * them still has an animation, it crashes at the end of it.
+     *
+     * @param inLayout if {@link RecyclerView} takes care of the scrapped views after this
+     */
+    private void releaseUnusedViews(RecyclerView.Recycler recycler, boolean inLayout) {
+        for (int i = 0, size = mViewCache.size(); i < size; i++) {
+            View view = mViewCache.valueAt(i);
+            if (view.getParent() != null || (inLayout && isNeededForAnimations(view, recycler))) {
+                continue;
+            }
+            recycler.recycleView(view);
+        }
+        mViewCache.clear();
+    }
+
+    private static boolean isNeededForAnimations(View view, RecyclerView.Recycler recycler) {
+        RecyclerView.LayoutParams lp = (RecyclerView.LayoutParams) view.getLayoutParams();
+        if (lp.isItemChanged() || lp.isItemRemoved()) {
+            return true;
+        }
+        for (RecyclerView.ViewHolder holder : recycler.getScrapList()) {
+            if (holder.itemView == view) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1491,6 +1525,10 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
      */
     private void recycleChildren(RecyclerView.Recycler recycler, int startIndex, int endIndex) {
         for (int i = endIndex; i >= startIndex; i--) {
+            int cached = mViewCache.indexOfValue(getChildAt(i));
+            if (cached >= 0) {
+                mViewCache.removeAt(cached);
+            }
             removeAndRecycleViewAt(i, recycler);
         }
     }
@@ -1984,7 +2022,7 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
             RecyclerView.State state) {
         if (!isMainAxisDirectionHorizontal() || (mFlexWrap == FlexWrap.NOWRAP)) {
             int scrolled = handleScrollingMainOrientation(dx, recycler, state);
-            mViewCache.clear();
+            releaseUnusedViews(recycler, false);
             return scrolled;
         } else {
             int scrolled = handleScrollingSubOrientation(dx);
@@ -2000,7 +2038,7 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         if (isMainAxisDirectionHorizontal() ||
                 (mFlexWrap == FlexWrap.NOWRAP && !isMainAxisDirectionHorizontal())) {
             int scrolled = handleScrollingMainOrientation(dy, recycler, state);
-            mViewCache.clear();
+            releaseUnusedViews(recycler, false);
             return scrolled;
         } else {
             int scrolled = handleScrollingSubOrientation(dy);
