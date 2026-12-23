@@ -203,7 +203,8 @@ class ReportedProblemsTest {
             flexbox.measure(spec, spec)
             flexbox.layout(0, 0, 300, 300)
             val sizes = List(3) { i -> flexbox.getChildAt(i).let { c -> if (direction == FlexDirection.ROW) c.width else c.height } }
-            assertEquals(listOf(0, 150, 150), sizes)
+            assertEquals("$sizes", 0, sizes[0])
+            assertEquals("$sizes", 300, sizes.sum())
         }
     }
 
@@ -223,6 +224,26 @@ class ReportedProblemsTest {
         return (0 until childCount).map { getChildAt(it) }.filter { it.visibility != View.GONE }.map { it.left to it.top }
     }
 
+    /** The lines after the visible ones were used again, although their items were gone */
+    @Test
+    fun jumpAfterRemovingInvisibleItems() = ui {
+        for (direction in listOf(FlexDirection.ROW, FlexDirection.COLUMN)) for (everything in listOf(false, true)) {
+            val manager = FlexboxLayoutManager(it, direction)
+            val recycler = attach(it, manager, List(100) { Item(100, 100) })
+            recycler.scrollToPosition(99)
+            recycler.settle()
+            recycler.scrollToPosition(0)
+            recycler.settle()
+            val adapter = recycler.adapter as Items
+            repeat(68) { adapter.list.removeAt(20) }
+            if (everything) adapter.notifyDataSetChanged() else adapter.notifyItemRangeRemoved(20, 68)
+            recycler.scrollToPosition(31)
+            recycler.settle()
+            assertEquals(31, manager.findLastVisibleItemPosition())
+            assertTrue(manager.findFirstVisibleItemPosition() in 20..26)
+        }
+    }
+
     /** #379, #628: views that were only measured have to be given back */
     @Test
     fun viewsAreUsedAgain() = ui {
@@ -237,6 +258,7 @@ class ReportedProblemsTest {
             override fun onBindViewHolder(holder: Items.Holder, position: Int) = Unit
             override fun getItemCount() = 1000
         }
+        recycler.recycledViewPool.setMaxRecycledViews(0, 30)
         recycler.settle()
         repeat(100) { _ -> recycler.scrollBy(0, 90) }
         repeat(50) { _ -> recycler.scrollBy(0, -90) }

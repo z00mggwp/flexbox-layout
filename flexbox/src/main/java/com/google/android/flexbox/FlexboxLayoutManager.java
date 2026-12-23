@@ -120,6 +120,16 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
     private RecyclerView.Recycler mRecycler;
 
     /**
+     * The adapter said that everything has changed, so no flex line can be used again
+     */
+    private boolean mAllLinesOutdated;
+
+    /**
+     * Something after the visible items has changed, so the flex lines there cannot be used again
+     */
+    private boolean mLaterLinesOutdated;
+
+    /**
      * A snapshot of the {@link RecyclerView.State} instance at a given moment.
      * It's not guaranteed that this instance has a reference to the latest State.
      * When you want to use the latest State, use the one passed as an method argument
@@ -680,9 +690,17 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         updateDirtyPosition(Math.min(from, to));
     }
 
+    @Override
+    public void onItemsChanged(@NonNull RecyclerView recyclerView) {
+        super.onItemsChanged(recyclerView);
+        mAllLinesOutdated = true;
+    }
+
     private void updateDirtyPosition(int positionStart) {
         int lastVisiblePosition = findLastVisibleItemPosition();
         if (positionStart >= lastVisiblePosition) {
+            // Nothing that is visible changes, but the lines after it are wrong from now on
+            mLaterLinesOutdated = true;
             return;
         }
         int childCount = getChildCount();
@@ -974,9 +992,9 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         mLastWidth = width;
         mLastHeight = height;
 
-        if (mDirtyPosition == NO_POSITION &&
-                (mPendingScrollPosition != NO_POSITION || isMainSizeChanged)) {
-            if (mAnchorInfo.mLayoutFromEnd) {
+        if (mAllLinesOutdated || (mDirtyPosition == NO_POSITION &&
+                (mPendingScrollPosition != NO_POSITION || isMainSizeChanged))) {
+            if (mAnchorInfo.mLayoutFromEnd && !mAllLinesOutdated && !mLaterLinesOutdated) {
                 // Prior flex lines should be already calculated, don't have to be updated
                 return;
             }
@@ -1077,6 +1095,8 @@ public class FlexboxLayoutManager extends RecyclerView.LayoutManager implements 
         mPendingScrollPosition = NO_POSITION;
         mPendingScrollPositionOffset = INVALID_OFFSET;
         mDirtyPosition = NO_POSITION;
+        mAllLinesOutdated = false;
+        mLaterLinesOutdated = false;
         mAnchorInfo.reset();
         mViewCache.clear();
     }
