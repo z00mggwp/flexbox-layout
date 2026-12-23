@@ -19,6 +19,8 @@ apply plugin: 'kotlin-android'
 apply from: 'maven-puglisher-plugin.gradle'
 
 android {
+    namespace "com.google.android.flexbox"
+    testNamespace "com.google.android.flexbox.test"
     compileSdkVersion rootProject.ext.compileSdkVersion
 
     defaultConfig {
@@ -37,8 +39,18 @@ android {
         }
     }
 
-    libraryVariants.all {
-        it.generateBuildConfigProvider.configure { enabled = false }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    kotlinOptions {
+        jvmTarget = "1.8"
+    }
+
+    publishing {
+        singleVariant("release") {
+            withSourcesJar()
+        }
     }
 }
 
