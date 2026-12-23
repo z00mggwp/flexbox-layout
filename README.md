@@ -1,3 +1,5 @@
+> **Note:** This fork is no longer actively maintained. The code and releases stay available.
+
 # FlexboxLayout
 
 [![CI](https://github.com/z00mggwp/flexbox-layout/actions/workflows/ci.yml/badge.svg)](https://github.com/z00mggwp/flexbox-layout/actions/workflows/ci.yml)
