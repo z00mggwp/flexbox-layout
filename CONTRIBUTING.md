@@ -1,45 +1,9 @@
-# How to become a contributor and submit your own code
+# Contributing
 
-## Contributor License Agreements
+Pull requests are welcome. There is no agreement to sign for this fork.
 
-We'd love to accept your sample apps and patches! Before we can take them, we
-have to jump a couple of legal hurdles.
-
-Please fill out either the individual or corporate Contributor License Agreement (CLA).
-
-  * If you are an individual writing original source code and you're sure you
-    own the intellectual property, then you'll need to sign an [individual CLA]
-    (https://cla.developers.google.com).
-  * If you work for a company that wants to allow you to contribute your work,
-    then you'll need to sign a [corporate CLA]
-    (https://cla.developers.google.com).
-
-Follow either of the two links above to access the appropriate CLA and
-instructions for how to sign and return it. Once we receive it, we'll be able to
-accept your pull requests.
-
-## Contributing A Patch
-
-1. Submit an issue describing your proposed change to the repo in question.
-1. The repo owner will respond to your issue promptly.
-1. If your proposed change is accepted, and you haven't already done so, sign a
-   Contributor License Agreement (see details above).
-1. Fork the desired repo, develop and test your code changes.
-1. Ensure that your code adheres to the existing style in the sample to which
-   you are contributing. Refer to the
-   [Android Code Style Guide]
-   (https://source.android.com/source/code-style.html) for the
-   recommended coding standards for this organization.
-1. Ensure that your code has an appropriate set of unit tests which all pass.
-1. Submit a pull request.
-
-## Code Style
-
-This repository follows the official Android code style.
-When you send a patch, please try to follow that.
-Here are the example steps to follow:
-
-1. From Android Studio or IntelliJ IDEA, navigate to "Preferences" -> "Editor" -> "Code Style"
-1. Select "Import Scheme" by clicking the gear icon next to the Scheme pull down
-1. Choose <root directory of flexbox-layout>/tool/codeStyleSettings.xml
-1. Create a new scheme by typing a scheme name in the "To" edit box or apply to the current scheme.
+- A fix needs a test that fails without it. `ReportedProblemsTest.kt` has short examples.
+- Tests run on a device or an emulator: `./gradlew :flexbox:connectedDebugAndroidTest`. In a pull request they run on
+  API 23, 30 and 34 by themselves.
+- Public names stay as they are, so that the library can replace the original.
+- New files need the Apache 2.0 header, like the others.

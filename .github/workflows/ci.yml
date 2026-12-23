@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main, fixes], tags: ["v*"] }
+  push: { branches: [main], tags: ["v*"] }
   pull_request:
 permissions: { contents: read }
 jobs:
@@ -50,3 +50,19 @@ jobs:
                       print('RESULT failed', c.get('name'), '|', ' '.join((x.text or '').split())[:900])
           print('RESULT', n, 'tests,', bad, 'failed')
           P
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, device]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: aar, path: out }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V=${GITHUB_REF_NAME#v}
+          grep -q "mavenVersion = '$V'" flexbox/constants.gradle
+          mv out/*release*.aar "flexbox-$V.aar"
+          sha256sum "flexbox-$V.aar" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "flexbox-$V.aar" SHA256SUMS --title "$GITHUB_REF_NAME" --notes "$(awk '/^## /{n++} n==1 && !/^## /' CHANGELOG.md)"

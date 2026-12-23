@@ -1,29 +1,79 @@
 # FlexboxLayout
-[ ![Circle CI](https://circleci.com/gh/google/flexbox-layout.svg?style=shield&circle-token=2a42716dfffab73d73c5ce7ed7b3ee620cfa137b) ](https://circleci.com/gh/google/flexbox-layout/tree/main)
+
+[![CI](https://github.com/z00mggwp/flexbox-layout/actions/workflows/ci.yml/badge.svg)](https://github.com/z00mggwp/flexbox-layout/actions/workflows/ci.yml)
 
 FlexboxLayout is a library project which brings the similar capabilities of
 [CSS Flexible Box Layout Module](https://www.w3.org/TR/css-flexbox-1) to Android.
 
-# Installation
-Add the following dependency to your `build.gradle` file:
+This is a maintained fork of [google/flexbox-layout](https://github.com/google/flexbox-layout), which Google has
+archived. It is not a Google product. The classes and the package name are the same, so your layouts and your code
+stay as they are.
 
-```
-dependencies {
-    implementation 'com.google.android.flexbox:flexbox:3.0.0'
+# What is different from 3.0.0
+
+**Crashes that are gone**, all of them in `FlexboxLayoutManager`:
+
+* `ArrayIndexOutOfBoundsException: length=…; index=-1` when an item has no line, for example because it is `GONE`
+  ([#363](https://github.com/google/flexbox-layout/issues/363), [#452](https://github.com/google/flexbox-layout/issues/452),
+  [#586](https://github.com/google/flexbox-layout/issues/586), [#630](https://github.com/google/flexbox-layout/issues/630))
+* `IndexOutOfBoundsException` after items were removed that are not on the screen
+* `Tmp detached view should be removed from RecyclerView` when an animation ends. Views that were only measured were
+  never given back. Now `RecyclerView` can use them again
+* `ClassCastException` with a view that comes from another layout manager, and a `NullPointerException` in
+  `canScrollVertically()` without a parent
+
+**Layout that is right now**
+
+* Margins in `column` and `column_reverse` with `RecyclerView`
+* An item cannot shrink below zero any more. The others share what is left
+* Dividers are counted in every line, so the last item is not pushed out
+* `FlexboxLayout` respects `android:minWidth` and `android:minHeight`
+
+**New**
+
+* `flexGap`, `flexRowGap` and `flexColumnGap` for `FlexboxLayout`
+  ([#493](https://github.com/google/flexbox-layout/issues/493))
+* `maxItemsPerLine` for both ([#515](https://github.com/google/flexbox-layout/issues/515))
+* Builds with a current Android Studio (AGP 8.7, compile SDK 35, no jcenter). It needs Android 5.0 (API 21) now
+
+Every change is tested on emulators with API 23, 30 and 34, together with all tests of the original.
+
+# Installation
+
+Add JitPack to `settings.gradle`:
+
+```groovy
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+    }
 }
 ```
 
-**Starting from 3.0.0, the groupId is changed to `com.google.android.flexbox` in preparation to uploading the artifacts to google maven.
-You can still download the artifacts from jcenter for the past versions with the prior groupId (`com.google.android`), but migrating the library 3.0.0 is recommended.**
+and replace the old dependency in the `build.gradle` of your app:
+
+```diff
+ dependencies {
+-    implementation 'com.google.android.flexbox:flexbox:3.0.0'
++    implementation 'com.github.z00mggwp.flexbox-layout:flexbox:v3.1.0'
+ }
+```
+
+If another library brings the old one with it, you get "Duplicate class com.google.android.flexbox…". Then add this to
+the `build.gradle` of your app:
+
+```groovy
+configurations.configureEach {
+    exclude group: 'com.google.android.flexbox', module: 'flexbox'
+}
+```
+
+The `.aar` is also attached to every [release](https://github.com/z00mggwp/flexbox-layout/releases).
 
 Note that the default values for `alignItems` and `alignContent` for `FlexboxLayout` have been changed from `stretch` to `flex_start` starting from 2.0.0, it may break the existing apps.
 Please make sure to set `stretch` explicitly if you want to apply the behavior of `stretch`.
-
-
-Note that starting from 1.1.0, the library is expeced to use with AndroidX. Please migrate to [AndroidX](https://developer.android.com/jetpack/androidx/migrate) if you use 1.1.0 or above.
-
-Please use 1.0.0 if you haven't migrated to AndroidX.
-
 
 # Usage
 There are two ways of using Flexbox in your layout.
@@ -127,6 +177,8 @@ Here is a quick overview of the attributes/features comparison between the two i
 |layout_(min/max)Height|![Check](/assets/pngs/check_green_small.png)|![Check](/assets/pngs/check_green_small.png)|
 |layout_wrapBefore|![Check](/assets/pngs/check_green_small.png)|![Check](/assets/pngs/check_green_small.png)|
 |Divider|![Check](/assets/pngs/check_green_small.png)|![Check](/assets/pngs/check_green_small.png)|
+|flexGap, flexRowGap, flexColumnGap|![Check](/assets/pngs/check_green_small.png)| - |
+|maxItemsPerLine|![Check](/assets/pngs/check_green_small.png)|![Check](/assets/pngs/check_green_small.png)|
 |View recycling| - |![Check](/assets/pngs/check_green_small.png)|
 |Scrolling| *1 |![Check](/assets/pngs/check_green_small.png)|
 
@@ -259,6 +311,14 @@ Here is a quick overview of the attributes/features comparison between the two i
   
   ![Dividers beginning and middle](/assets/divider-beginning-middle.png)
 
+
+* __flexGap__ (dimension), or __flexRowGap__ and __flexColumnGap__
+  * The space between the items, and between the lines. There is none at the edges. In code it is
+  `setGap(rowGap, columnGap)`, in pixels. Not for `FlexboxLayoutManager`, where you can use an `ItemDecoration`.
+  A divider stands next to the item after the gap.
+
+* __maxItemsPerLine__ (integer)
+  * A line ends after this many items, even if there is room for more. Only when `flexWrap` is not `nowrap`.
 
 ## Attributes for the children of a FlexboxLayout
 
